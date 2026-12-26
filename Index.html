@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ATS Resume Pro Grader</title>
+<style>
+:root{--blue:#2563eb;--navy:#10234b;--bg:#f4f8ff;--line:#dbe6f5;--muted:#64748b}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);font:15px/1.5 Inter,system-ui,Arial;color:#172033}
+header{background:linear-gradient(120deg,#10234b,#2563eb);color:white;padding:28px 18px}
+.wrap{max-width:980px;margin:auto}h1{font-size:clamp(25px,5vw,38px);line-height:1.1;margin:0 0 10px}
+header p{margin:0;color:#e7efff}.pill{display:inline-block;background:#dbeafe;color:#1d4ed8;border-radius:99px;padding:5px 11px;font-size:12px;font-weight:700;margin-bottom:12px}
+main{padding:24px 16px}.card{background:white;border:1px solid var(--line);border-radius:18px;padding:20px;margin:0 0 18px;box-shadow:0 8px 28px #1e3a8a0a}
+h2{font-size:19px;margin:0 0 14px;color:var(--navy)}label{display:block;font-weight:700;margin:13px 0 6px}
+textarea,select,input[type=file]{width:100%;border:1px solid #cbd5e1;border-radius:11px;padding:12px;background:#fff;font:inherit}
+textarea{min-height:145px;resize:vertical}select{height:46px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}.btn{border:0;border-radius:11px;background:var(--blue);color:white;font-weight:800;padding:13px 18px;font-size:15px;cursor:pointer}.btn.secondary{background:#eaf1ff;color:#1d4ed8}.btn:disabled{opacity:.55;cursor:not-allowed}
+.actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:18px}.hint{font-size:12px;color:var(--muted)}.status{margin-top:9px;color:#475569;font-size:13px}
+.hidden{display:none}.score{font-size:48px;font-weight:900;color:#1d4ed8}.resultgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}.metric{background:#f4f8ff;padding:14px;border-radius:12px}.metric b{display:block;font-size:21px;color:#10234b}
+.tag{display:inline-block;background:#fee2e2;color:#991b1b;padding:4px 8px;border-radius:8px;margin:4px;font-size:12px}.good{background:#dcfce7;color:#166534}
+footer{text-align:center;color:#64748b;font-size:12px;padding:22px}
+@media(max-width:680px){.grid,.resultgrid{grid-template-columns:1fr}header{padding:24px 16px}.card{padding:16px}}
+</style></head>
+<body>
+<header><div class="wrap"><span class="pill">CAREER TOOLKIT</span><h1>ATS Resume Pro Grader</h1><p>Check your resume against a target job description and find practical ways to improve your match.</p></div></header>
+<main class="wrap">
+<section class="card">
+<h2>Step 1 — Add your resume</h2>
+<label for="resume">Option A: Paste resume text</label>
+<textarea id="resume" placeholder="Paste your resume text here..."></textarea>
+<label for="file">Option B: Upload a resume (.pdf, .docx, or .txt — max 5 MB)</label>
+<input id="file" type="file" accept=".pdf,.docx,.txt">
+<div id="fileStatus" class="status">You can paste text or upload a file. Uploading text will fill the resume box.</div>
+<div class="grid">
+<div><label for="job">Target job description</label><textarea id="job" placeholder="Paste the job description here..."></textarea></div>
+<div><label for="region">Region</label><select id="region"><option>United States</option><option>United Kingdom</option><option>Dubai / UAE</option></select><p class="hint">The region selection is used for general formatting guidance.</p></div>
+</div>
+<div class="actions"><button class="btn" id="scan">Scan My Resume Now</button><button class="btn secondary" id="clear" type="button">Clear</button></div>
+<p class="hint">Privacy: this standalone page analyses text in your browser. It does not upload your resume to a server.</p>
+</section>
+<section class="card hidden" id="results">
+<h2>Scan complete</h2><div class="score" id="score">0%</div><p id="summary"></p>
+<div class="resultgrid"><div class="metric"><b id="matched">0</b><span>Matched keywords</span></div><div class="metric"><b id="missing">0</b><span>Missing keywords</span></div><div class="metric"><b id="length">0</b><span>Resume words</span></div></div>
+<h3>Missing high-impact keywords</h3><div id="missingTags"></div>
+<h3>Formatting & content checks</h3><ul id="checks"></ul>
+<div class="actions"><button class="btn" id="unlock">Unlock Full Report — $10 one-time</button><button class="btn secondary" id="print">Print / Save Report</button></div>
+<div id="paywall" class="hidden"><hr><h3>Full report unlock</h3><p>This sample standalone file does not process payments. Connect your verified payment provider and backend before accepting payments.</p><p><b>Offer:</b> $10 one-time unlock</p><label for="email">Email</label><input id="email" type="email" placeholder="you@example.com"><label for="reference">Payment reference</label><input id="reference" placeholder="Enter your payment reference"><p class="hint">This demo form does not submit or verify payment.</p></div>
+</section>
+</main>
+<footer>ATS Resume Pro Grader · Results are estimates, not a guarantee of hiring outcomes.</footer>
+<script>
+const $=id=>document.getElementById(id);
+let latest=null;
+$('file').addEventListener('change',async e=>{
+ const f=e.target.files[0]; if(!f)return;
+ if(f.size>5*1024*1024){$('fileStatus').textContent='File exceeds 5 MB. Choose a smaller file.';e.target.value='';return;}
+ const ext=f.name.split('.').pop().toLowerCase();
+ try{
+  if(ext==='txt'){$('resume').value=await f.text();}
+  else if(ext==='pdf'){
+   $('fileStatus').textContent='Reading PDF…';
+   if(!window.pdfjsLib) await loadScript('https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js');
+   pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+   const data=new Uint8Array(await f.arrayBuffer()), pdf=await pdfjsLib.getDocument({data}).promise;let text='';
+   for(let i=1;i<=pdf.numPages;i++){const page=await pdf.getPage(i),c=await page.getTextContent();text+=c.items.map(x=>x.str).join(' ')+'\\n';}
+   $('resume').value=text;
+  } else if(ext==='docx'){
+   $('fileStatus').textContent='Reading DOCX…';
+   if(!window.mammoth) await loadScript('https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.8.0/mammoth.browser.min.js');
+   const r=await mammoth.extractRawText({arrayBuffer:await f.arrayBuffer()});$('resume').value=r.value;
+  } else throw new Error('Unsupported file type.');
+  $('fileStatus').textContent='Loaded: '+f.name+' · '+$('resume').value.trim().split(/\\s+/).filter(Boolean).length+' words';
+ }catch(err){$('fileStatus').textContent='Could not extract text. If this is a scanned PDF, use an OCR version or paste the text. '+err.message;}
+});
+function loadScript(src){return new Promise((res,rej)=>{const s=document.createElement('script');s.src=src;s.onload=res;s.onerror=()=>rej(new Error('Could not load document reader. Check your internet connection.'));document.head.appendChild(s);});}
+function words(s){return (s.toLowerCase().match(/[a-z][a-z0-9+#.-]*/g)||[]);}
+function scan(){
+ const resume=$('resume').value.trim(),job=$('job').value.trim();
+ if(!resume||!job){alert('Please add both your resume and the target job description.');return;}
+ const stop=new Set('the and for with from that this your you are our will have has was were into about their they them who what when where how use using required preferred ability skills experience work role job'.split(' '));
+ const jobWords=[...new Set(words(job).filter(w=>w.length>2&&!stop.has(w)))];
+ const rw=new Set(words(resume));const matched=jobWords.filter(w=>rw.has(w)),missing=jobWords.filter(w=>!rw.has(w));
+ const score=Math.round(matched.length/Math.max(1,jobWords.length)*100),count=words(resume).length;
+ latest={score,matched,missing,count,region:$('region').value};
+ $('score').textContent=score+'%';$('matched').textContent=matched.length;$('missing').textContent=missing.length;$('length').textContent=count;
+ $('summary').textContent='Estimated keyword overlap for '+latest.region+'. Use the missing terms only where they accurately reflect your experience.';
+ $('missingTags').innerHTML=(missing.slice(0,15).map(x=>'<span class="tag">'+escapeHtml(x)+'</span>').join(''))||'<span class="tag good">No missing keywords detected</span>';
+ const checks=[];
+ if(count<250)checks.push('Resume may be too brief; consider adding relevant achievements and detail.');
+ if(count>1000)checks.push('Resume is lengthy; consider tightening less relevant content.');
+ if(!/\\b(email|@)\\b/i.test(resume))checks.push('Check that your contact email is included.');
+ if(!/\\b(experience|employment|work history)\\b/i.test(resume))checks.push('Consider a clearly labelled Experience or Work History section.');
+ if(!/\\b(education|university|college|degree)\\b/i.test(resume))checks.push('Consider a clearly labelled Education section.');
+ const region=$('region').value;
+ checks.push(region==='United States'?'US: use consistent dates, clear role titles, and concise achievement bullets.':region==='United Kingdom'?'UK: use consistent UK spelling and dates; include relevant qualifications.':'Dubai / UAE: use clear dates, role titles, and contact details appropriate to the target employer.');
+ $('checks').innerHTML=checks.map(x=>'<li>'+escapeHtml(x)+'</li>').join('');
+ $('results').classList.remove('hidden');$('results').scrollIntoView({behavior:'smooth'});
+}
+function escapeHtml(s){return s.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+$('scan').onclick=scan;$('unlock').onclick=()=>$('paywall').classList.toggle('hidden');$('print').onclick=()=>window.print();
+$('clear').onclick=()=>{['resume','job'].forEach(id=>$(id).value='');$('file').value='';$('fileStatus').textContent='You can paste text or upload a file.';$('results').classList.add('hidden');};
+</script></body></html>
